@@ -41,6 +41,29 @@ Go to **Safari → Settings → General**:
 - **New windows open with:** Homepage
 - **New tabs open with:** Homepage
 
+## Make it your Chrome homepage
+
+Go to **Chrome → Settings** (or open `chrome://settings`):
+- **On startup:** choose **Open a specific page or set of pages**, click **Add a new page**, and paste your page's URL.
+- **Appearance → Show Home button:** turn it on and enter your page's URL.
+
+Chrome can't open new tabs on a custom page by itself. To get that, install a new-tab redirect extension from the Chrome Web Store and set its URL to your page.
+
+## Saving your settings
+
+Your name, scene, clock options, Client ID and Spotify login are saved in your browser, so you only set them once. They're saved separately for each address, so always open the page at the same one. `http://127.0.0.1:8080/`, `http://localhost:8080/` and your GitHub Pages URL each have their own saved settings.
+
+The browser may still clear them. That happens in private windows, when you clear browsing data, and in Safari if you go 7 days without opening the page. To keep your Client ID and name no matter what, put them in the `CONFIG` block at the top of the `<script>` in `index.html`:
+
+```js
+const CONFIG = {
+  clientId: 'your-client-id',
+  name: 'Your name',
+};
+```
+
+The Client ID isn't a secret, so this is fine in a public repo. If the saved Spotify login is cleared, click **Connect Spotify** once. Spotify remembers that you approved the app, so you won't need to approve it again.
+
 ## Shortcuts
 
 | Key | Action |

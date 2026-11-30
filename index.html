@@ -261,6 +261,17 @@
 
 <script>
 /* =========================================================
+   YOUR SETTINGS — optional. Values here are built into the page, so they
+   survive the browser clearing its storage and work on every device.
+   The Spotify Client ID is not a secret; it's fine in a public repo.
+   Anything set in the Settings panel takes priority over these.
+   ========================================================= */
+const CONFIG = {
+  clientId: '',   // e.g. '1a2b3c4d5e6f…' from the Spotify Developer Dashboard
+  name: '',       // shown in the greeting, e.g. 'Sam'
+};
+
+/* =========================================================
    storage helpers
    ========================================================= */
 const store = {
@@ -268,8 +279,12 @@ const store = {
   set(k, v) { try { localStorage.setItem('rl.' + k, JSON.stringify(v)); } catch {} },
   del(k) { try { localStorage.removeItem('rl.' + k); } catch {} }
 };
+// ask the browser not to evict this page's storage when it's short on space
+try { navigator.storage?.persist?.(); } catch {}
 const prefs = Object.assign({ theme: 'auto', flies: true, parallax: true, h24: false, secs: false, greet: true, name: '' }, store.get('prefs', {}));
+if (!prefs.name && !store.get('nameSet', false)) prefs.name = CONFIG.name; // the config name, until you set your own
 const savePrefs = () => store.set('prefs', prefs);
+const clientId = () => store.get('clientId', '') || CONFIG.clientId;
 const $ = s => document.querySelector(s);
 
 /* =========================================================
@@ -541,7 +556,6 @@ function syncSettings() {
   document.querySelectorAll('#segTheme button').forEach(b => b.classList.toggle('on', b.dataset.v === prefs.theme));
   $('#swFlies').classList.toggle('on', prefs.flies); $('#swPara').classList.toggle('on', prefs.parallax);
   $('#sw24').classList.toggle('on', prefs.h24); $('#swSec').classList.toggle('on', prefs.secs); $('#swGreet').classList.toggle('on', prefs.greet);
-  $('#name').value = prefs.name; $('#clientId').value = store.get('clientId', '');
   let warn = '';
   if (location.protocol === 'file:') warn = '⚠️ Spotify login can’t work from a file you double-clicked. Run it on http://127.0.0.1 or GitHub Pages (see README).';
   else if (location.hostname === 'localhost') warn = '⚠️ Spotify doesn’t accept “localhost” redirect URIs. Open this page at http://127.0.0.1' + (location.port ? ':' + location.port : '') + location.pathname + ' instead.';
@@ -552,7 +566,12 @@ document.querySelectorAll('#segTheme button').forEach(b => b.onclick = () => { p
 const sw = (id, key, after) => $(id).onclick = () => { prefs[key] = !prefs[key]; savePrefs(); syncSettings(); after && after(); };
 sw('#swFlies', 'flies'); sw('#sw24', 'h24', tick); sw('#swSec', 'secs', tick); sw('#swGreet', 'greet', tick);
 sw('#swPara', 'parallax', () => layerEls.forEach(l => l.g.removeAttribute('transform')));
-$('#name').oninput = e => { prefs.name = e.target.value.trim(); savePrefs(); tick(); };
+// Fill the text fields once. syncSettings() runs on every toggle, so filling them
+// there used to wipe a Client ID you'd pasted but not yet saved.
+$('#name').value = prefs.name; $('#clientId').value = clientId();
+$('#name').oninput = e => { prefs.name = e.target.value.trim(); store.set('nameSet', true); savePrefs(); tick(); };
+// save the Client ID as soon as it's pasted, not only on "Save & connect"
+$('#clientId').oninput = e => { store.set('clientId', e.target.value.trim()); if (!sp.tok) render(); };
 $('#resetClock').onclick = () => { store.del('clockPos'); placeClock(); };
 $('#copyRedir').onclick = () => { navigator.clipboard?.writeText(REDIRECT); $('#copyRedir').textContent = 'Copied'; setTimeout(() => $('#copyRedir').textContent = 'Copy', 1500); };
 $('#btnSettings').onclick = () => $('#settings').classList.toggle('open');
@@ -570,7 +589,7 @@ const b64url = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(
 const randStr = n => b64url(crypto.getRandomValues(new Uint8Array(n)));
 
 async function login() {
-  const id = store.get('clientId', '');
+  const id = clientId();
   if (!id) { $('#settings').classList.add('open'); $('#clientId').focus(); return; }
   if (!window.crypto?.subtle) { flash('This page needs https or http://127.0.0.1 for Spotify login.'); return; }
   const verifier = randStr(64), state = randStr(16);
@@ -581,7 +600,12 @@ async function login() {
 }
 async function tokenReq(body) {
   const r = await fetch('https://accounts.spotify.com/api/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(body) });
-  const j = await r.json(); if (!r.ok) throw new Error(j.error_description || j.error || 'token error');
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    const err = new Error(j.error_description || j.error || 'token error');
+    err.rejected = r.status === 400 || r.status === 401; // Spotify refused the login itself (not a network/server hiccup)
+    throw err;
+  }
   sp.tok = { access: j.access_token, refresh: j.refresh_token || sp.tok?.refresh, exp: Date.now() + (j.expires_in - 60) * 1000 };
   store.set('spTok', sp.tok);
 }
@@ -592,7 +616,7 @@ async function handleRedirect() {
   history.replaceState(null, '', location.pathname);
   if (q.get('error')) { flash('Spotify login cancelled.'); return; }
   if (q.get('state') !== pk.state) { flash('Login check failed — try connecting again.'); return; }
-  try { await tokenReq({ grant_type: 'authorization_code', code: q.get('code'), redirect_uri: REDIRECT, client_id: store.get('clientId', ''), code_verifier: pk.verifier }); }
+  try { await tokenReq({ grant_type: 'authorization_code', code: q.get('code'), redirect_uri: REDIRECT, client_id: clientId(), code_verifier: pk.verifier }); }
   catch (e) { flash('Login failed: ' + e.message); }
   store.del('pkce');
 }
@@ -604,19 +628,28 @@ function refresh() {
   if (!refreshing) refreshing = (async () => {
     const saved = store.get('spTok', null);
     if (saved && saved.access !== sp.tok?.access && Date.now() < saved.exp) { sp.tok = saved; return; } // another tab already refreshed
-    await tokenReq({ grant_type: 'refresh_token', refresh_token: (saved || sp.tok).refresh, client_id: store.get('clientId', '') });
+    await tokenReq({ grant_type: 'refresh_token', refresh_token: (saved || sp.tok).refresh, client_id: clientId() });
   })().finally(() => { refreshing = null; });
   return refreshing;
 }
 // keep tokens in sync with other open tabs
 addEventListener('storage', e => { if (e.key === 'rl.spTok') { sp.tok = store.get('spTok', null); if (!sp.tok) sp.state = null; render(); } });
 function logout() { sp.tok = null; sp.state = null; sp.playlists = null; store.del('spTok'); render(); }
+// Only forget the login if Spotify actually rejected it. Being offline (e.g. a new
+// tab opening before wifi reconnects after sleep) keeps the login for the next try.
+async function refreshOrLogout() {
+  try { await refresh(); }
+  catch (e) {
+    if (e.rejected) { logout(); throw new Error('nologin'); }
+    throw new Error('Can’t reach Spotify right now — will retry.');
+  }
+}
 
 async function api(method, path, body, retry = true) {
   if (!sp.tok) throw new Error('nologin');
-  if (Date.now() > sp.tok.exp) { try { await refresh(); } catch { logout(); throw new Error('nologin'); } }
+  if (Date.now() > sp.tok.exp) { await refreshOrLogout(); }
   const r = await fetch('https://api.spotify.com/v1' + path, { method, headers: { Authorization: 'Bearer ' + sp.tok.access, ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });
-  if (r.status === 401 && retry) { try { await refresh(); } catch { logout(); throw new Error('nologin'); } return api(method, path, body, false); }
+  if (r.status === 401 && retry) { await refreshOrLogout(); return api(method, path, body, false); }
   if (r.status === 429) { const s = +(r.headers.get('Retry-After') || 5); sp.lastPoll = Date.now() + s * 1000; throw new Error('Slow down — Spotify rate limit.'); }
   if (r.status === 204 || r.status === 202) return null;
   const txt = await r.text(); const j = txt ? (() => { try { return JSON.parse(txt); } catch { return null; } })() : null;
@@ -704,7 +737,7 @@ function renderInner() {
   const head = `<div class="head">${I.logo} Spotify</div>`;
   if (!sp.tok) {
     bg.style.backgroundImage = '';
-    const has = !!store.get('clientId', '');
+    const has = !!clientId();
     el.innerHTML = head + `<p class="muted">${has ? 'Connect your Spotify to show what’s playing and control it from here.' : 'Add your Spotify app’s Client ID in Settings, then connect. It takes about 5 minutes.'}</p>
       <div class="row-btns"><button class="pill green" id="pConnect">${has ? 'Connect Spotify' : 'Set up Spotify'}</button></div><div class="toast" id="pToast"></div>`;
     $('#pConnect').onclick = login; renderMsg(); return;
