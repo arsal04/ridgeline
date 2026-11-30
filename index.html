@@ -1,0 +1,723 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ridgeline</title>
+<meta name="theme-color" content="#1a1020">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='14' fill='%23241430'/><circle cx='40' cy='26' r='9' fill='%23ffb35c'/><path d='M0 52 L18 30 L28 40 L40 24 L64 50 V64 H0Z' fill='%23d0603a'/></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,300;9..144,500&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --sky-top: #2a1d4a; --sky-mid: #8a3f5a; --sky-bot: #ff8a3d;
+    --glow: #ffb35c; --ink: #fff6ea; --ink-dim: rgba(255,246,234,.68);
+    --glass: rgba(20, 12, 24, .38); --glass-line: rgba(255,255,255,.14);
+    --accent: #ffb35c;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; overflow: hidden; background: #120c18; }
+  body {
+    font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    color: var(--ink); -webkit-font-smoothing: antialiased; user-select: none;
+  }
+  button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+  input, select { font: inherit; }
+
+  /* ---------- scene ---------- */
+  #sky {
+    position: fixed; inset: 0;
+    background: linear-gradient(to bottom, var(--sky-top) 0%, var(--sky-mid) 52%, var(--sky-bot) 78%);
+    transition: background 4s linear;
+  }
+  #stars, #flies { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  #scene { position: fixed; inset: 0; width: 100%; height: 100%; }
+  #scene .layer { transition: transform 1.2s cubic-bezier(.2,.7,.2,1); will-change: transform; }
+  #scene path, #scene stop { transition: fill 4s linear, stop-color 4s linear; }
+  #grain {
+    position: fixed; inset: 0; pointer-events: none; opacity: .07; mix-blend-mode: overlay;
+    background-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+  }
+  #vignette { position: fixed; inset: 0; pointer-events: none;
+    background: radial-gradient(ellipse at 50% 40%, transparent 55%, rgba(0,0,0,.35) 100%); }
+
+  /* ---------- clock ---------- */
+  #clock {
+    position: fixed; left: 50%; top: 22%; transform: translate(-50%, 0);
+    text-align: center; cursor: grab; touch-action: none; padding: 12px 24px;
+    text-shadow: 0 2px 24px rgba(0,0,0,.25);
+  }
+  #clock.dragging { cursor: grabbing; }
+  #clock .greet { font-size: 15px; letter-spacing: .28em; text-transform: uppercase; color: var(--ink-dim); font-weight: 500; }
+  #clock .time {
+    font-family: Fraunces, Georgia, serif; font-weight: 300; line-height: 1;
+    font-size: clamp(84px, 13vw, 190px); letter-spacing: -.02em;
+    display: flex; align-items: baseline; justify-content: center; gap: .04em;
+    font-variant-numeric: tabular-nums;
+  }
+  #clock .colon { opacity: .55; animation: blink 2s steps(1) infinite; transform: translateY(-.06em); }
+  @keyframes blink { 50% { opacity: .15; } }
+  #clock .sec { font-size: .26em; opacity: .6; margin-left: .2em; font-weight: 300; min-width: 1.3em; text-align: left; }
+  #clock .ampm { font-family: Inter, sans-serif; font-size: .13em; letter-spacing: .2em; font-weight: 500; opacity: .7; margin-left: .45em; }
+  #clock .date { margin-top: 10px; font-size: 17px; color: var(--ink-dim); letter-spacing: .04em; }
+  #clock .phase { display: inline-flex; align-items: center; gap: 8px; margin-top: 14px; padding: 5px 12px;
+    border-radius: 99px; background: rgba(0,0,0,.16); font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-dim); }
+  #clock .phase i { width: 7px; height: 7px; border-radius: 50%; background: var(--glow); box-shadow: 0 0 10px var(--glow); }
+
+  /* ---------- glass cards ---------- */
+  .glass {
+    background: var(--glass); border: 1px solid var(--glass-line);
+    -webkit-backdrop-filter: blur(22px) saturate(140%); backdrop-filter: blur(22px) saturate(140%);
+    border-radius: 22px; box-shadow: 0 20px 50px -20px rgba(0,0,0,.5);
+  }
+
+  /* ---------- spotify ---------- */
+  #player { position: fixed; left: 28px; bottom: 28px; width: 360px; overflow: hidden; }
+  #player .art-bg { position: absolute; inset: -40px; background-size: cover; background-position: center;
+    filter: blur(40px) saturate(1.4); opacity: .45; transition: background-image .6s; z-index: 0; }
+  #player .inner { position: relative; z-index: 1; padding: 16px; }
+  .np { display: flex; gap: 14px; align-items: center; }
+  .np img, .np .ph { width: 64px; height: 64px; border-radius: 12px; flex: none; object-fit: cover;
+    box-shadow: 0 8px 20px rgba(0,0,0,.35); background: rgba(255,255,255,.08); }
+  .np .ph { display: grid; place-items: center; }
+  .np .meta { min-width: 0; flex: 1; }
+  .np .title { font-weight: 600; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .np .artist { font-size: 13px; color: var(--ink-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+  .np .device { font-size: 11px; color: var(--ink-dim); margin-top: 6px; display: flex; align-items: center; gap: 5px; opacity: .85; }
+  .np .device .dot { width: 6px; height: 6px; border-radius: 50%; background: #1ed760; }
+  .bar { margin-top: 14px; display: flex; align-items: center; gap: 10px; font-size: 11px; color: var(--ink-dim); font-variant-numeric: tabular-nums; }
+  .track { flex: 1; height: 4px; border-radius: 4px; background: rgba(255,255,255,.18); position: relative; cursor: pointer; }
+  .track::before { content: ""; position: absolute; inset: -8px 0; }
+  .track .fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; background: var(--ink); width: 0%; }
+  .controls { display: flex; align-items: center; justify-content: space-between; margin-top: 10px; }
+  .controls button { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; opacity: .85; transition: .2s; }
+  .controls button:hover { opacity: 1; background: rgba(255,255,255,.1); }
+  .controls button.on { color: #1ed760; opacity: 1; }
+  .controls button.play { width: 48px; height: 48px; background: var(--ink); color: #1a1020; opacity: 1; }
+  .controls button.play:hover { transform: scale(1.06); background: #fff; }
+  .controls svg { width: 18px; height: 18px; fill: currentColor; }
+  .controls .play svg { width: 20px; height: 20px; }
+  .vol { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
+  .vol svg { width: 16px; height: 16px; fill: var(--ink-dim); flex: none; }
+  input[type=range] { -webkit-appearance: none; appearance: none; flex: 1; height: 4px; border-radius: 4px; outline: none;
+    background: linear-gradient(to right, var(--ink) var(--v, 50%), rgba(255,255,255,.18) var(--v, 50%)); }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 12px; height: 12px; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.4); }
+  input[type=range]::-moz-range-thumb { width: 12px; height: 12px; border: 0; border-radius: 50%; background: #fff; }
+  .row-btns { display: flex; gap: 8px; margin-top: 12px; }
+  .pill { padding: 8px 14px; border-radius: 99px; background: rgba(255,255,255,.12); font-size: 13px; font-weight: 500; transition: .2s; }
+  .pill:hover { background: rgba(255,255,255,.2); }
+  .pill.green { background: #1ed760; color: #08140c; }
+  .pill.green:hover { background: #3be477; }
+  .muted { color: var(--ink-dim); font-size: 13px; line-height: 1.5; }
+  .head { display: flex; align-items: center; gap: 8px; font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-dim); margin-bottom: 10px; }
+  .head svg { width: 16px; height: 16px; fill: #1ed760; }
+  .list { margin-top: 10px; max-height: 0; overflow: auto; transition: max-height .35s ease; }
+  .list.open { max-height: 240px; }
+  .list button { display: flex; gap: 10px; align-items: center; width: 100%; text-align: left; padding: 6px; border-radius: 10px; font-size: 13px; }
+  .list button:hover { background: rgba(255,255,255,.1); }
+  .list img, .list .sq { width: 36px; height: 36px; border-radius: 6px; object-fit: cover; flex: none; background: rgba(255,255,255,.1); }
+  .list span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .list::-webkit-scrollbar { width: 6px; } .list::-webkit-scrollbar-thumb { background: rgba(255,255,255,.2); border-radius: 6px; }
+  .toast { margin-top: 10px; font-size: 12px; color: #ffd2a8; min-height: 0; }
+
+  /* ---------- top-right tools ---------- */
+  #tools { position: fixed; top: 22px; right: 22px; display: flex; gap: 8px; }
+  #tools button { width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; }
+  #tools svg { width: 18px; height: 18px; fill: var(--ink); opacity: .85; }
+
+  /* ---------- settings ---------- */
+  #settings { position: fixed; top: 76px; right: 22px; width: 340px; padding: 20px; display: none; max-height: calc(100vh - 100px); overflow: auto; }
+  #settings.open { display: block; animation: pop .25s ease; }
+  @keyframes pop { from { opacity: 0; transform: translateY(-6px); } }
+  #settings h3 { font-family: Fraunces, serif; font-weight: 500; font-size: 20px; margin-bottom: 14px; }
+  #settings h4 { font-size: 11px; letter-spacing: .16em; text-transform: uppercase; color: var(--ink-dim); margin: 18px 0 8px; }
+  .seg { display: flex; background: rgba(0,0,0,.2); border-radius: 12px; padding: 3px; gap: 2px; }
+  .seg button { flex: 1; padding: 7px 0; border-radius: 9px; font-size: 12.5px; color: var(--ink-dim); }
+  .seg button.on { background: rgba(255,255,255,.18); color: var(--ink); }
+  .field { width: 100%; padding: 9px 11px; border-radius: 10px; border: 1px solid var(--glass-line); background: rgba(0,0,0,.25); color: var(--ink); font-size: 13px; user-select: text; }
+  .copy { display: flex; gap: 6px; margin-top: 6px; }
+  .copy code { flex: 1; font-size: 11.5px; padding: 8px 10px; border-radius: 9px; background: rgba(0,0,0,.25); overflow: auto; white-space: nowrap; user-select: all; }
+  .toggle { display: flex; justify-content: space-between; align-items: center; padding: 6px 0; font-size: 14px; }
+  .switch { width: 38px; height: 22px; border-radius: 22px; background: rgba(255,255,255,.2); position: relative; transition: .2s; flex: none; }
+  .switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: .2s; }
+  .switch.on { background: var(--accent); } .switch.on::after { left: 19px; }
+  ol.steps { padding-left: 18px; font-size: 12.5px; color: var(--ink-dim); line-height: 1.6; }
+  ol.steps a { color: var(--accent); }
+  .kbd { font-size: 11.5px; color: var(--ink-dim); line-height: 1.8; }
+  .kbd b { display: inline-block; min-width: 22px; text-align: center; padding: 0 5px; border-radius: 5px; background: rgba(255,255,255,.12); color: var(--ink); font-weight: 500; margin-right: 6px; }
+
+  @media (max-width: 640px) {
+    #player { left: 12px; right: 12px; bottom: 12px; width: auto; }
+    #settings { left: 12px; right: 12px; width: auto; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    #clock .colon { animation: none; }
+    #scene .layer { transition: none; }
+  }
+</style>
+</head>
+<body>
+
+<div id="sky"></div>
+<canvas id="stars"></canvas>
+<svg id="scene" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+  <defs>
+    <radialGradient id="sunGlow">
+      <stop offset="0" stop-color="#fff3d6" stop-opacity="1"/>
+      <stop offset=".18" stop-color="#ffd08a" stop-opacity=".9"/>
+      <stop offset=".45" stop-color="#ff9a4d" stop-opacity=".25"/>
+      <stop offset="1" stop-color="#ff7a3d" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="moonGlow">
+      <stop offset="0" stop-color="#eef2ff" stop-opacity=".55"/>
+      <stop offset=".4" stop-color="#b8c4ff" stop-opacity=".12"/>
+      <stop offset="1" stop-color="#b8c4ff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="haze" x1="0" y1="0" x2="0" y2="1">
+      <stop id="hazeTop" offset="0" stop-color="#ff8a3d" stop-opacity="0"/>
+      <stop id="hazeBot" offset="1" stop-color="#ff8a3d" stop-opacity=".55"/>
+    </linearGradient>
+  </defs>
+  <g id="sunG">
+    <circle r="260" fill="url(#sunGlow)" opacity=".85"/>
+    <circle id="sunDisc" r="44" fill="#fff1d0"/>
+  </g>
+  <g id="moonG">
+    <circle r="180" fill="url(#moonGlow)"/>
+    <circle r="30" fill="#f1f3ff"/>
+    <circle r="30" cx="11" cy="-7" fill="#000" opacity=".0" id="moonShade"/>
+    <circle r="5" cx="-9" cy="6" fill="#d9ddf0" opacity=".7"/>
+    <circle r="3.5" cx="8" cy="11" fill="#d9ddf0" opacity=".6"/>
+  </g>
+  <g id="layers"></g>
+</svg>
+<canvas id="flies"></canvas>
+<div id="vignette"></div>
+<div id="grain"></div>
+
+<!-- clock -->
+<div id="clock" title="Drag me anywhere">
+  <div class="greet" id="greet">Good evening</div>
+  <div class="time"><span id="hh">7</span><span class="colon">:</span><span id="mm">42</span><span class="sec" id="ss"></span><span class="ampm" id="ap">PM</span></div>
+  <div class="date" id="date">Monday, November 30</div>
+  <div class="phase"><i></i><span id="phase">Golden hour</span></div>
+</div>
+
+<!-- tools -->
+<div id="tools">
+  <button class="glass" id="btnTheme" title="Cycle scene (T)"><svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9Z"/></svg></button>
+  <button class="glass" id="btnFull" title="Fullscreen (F)"><svg viewBox="0 0 24 24"><path d="M4 9V4h5v2H6v3H4Zm10-5h6v5h-2V6h-4V4ZM4 15h2v3h3v2H4v-5Zm14 3v-3h2v5h-6v-2h4Z"/></svg></button>
+  <button class="glass" id="btnSettings" title="Settings (S)"><svg viewBox="0 0 24 24"><path d="M19.4 13a7.5 7.5 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7 7 0 0 0-1.7-1L15 3.5h-4L10.7 6a7 7 0 0 0-1.7 1l-2.4-1-2 3.4L6.6 11a7.5 7.5 0 0 0 0 2l-2 1.6 2 3.4 2.4-1a7 7 0 0 0 1.7 1l.3 2.5h4l.3-2.5a7 7 0 0 0 1.7-1l2.4 1 2-3.4-2-1.6ZM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Z" transform="translate(-1 0)"/></svg></button>
+</div>
+
+<!-- settings -->
+<div id="settings" class="glass">
+  <h3>Settings</h3>
+
+  <h4>Scene</h4>
+  <div class="seg" id="segTheme">
+    <button data-v="auto">Auto</button><button data-v="dawn">Dawn</button><button data-v="day">Day</button><button data-v="sunset">Sunset</button><button data-v="night">Night</button>
+  </div>
+  <div class="toggle" style="margin-top:8px">Fireflies <div class="switch" id="swFlies"></div></div>
+  <div class="toggle">Parallax on mouse move <div class="switch" id="swPara"></div></div>
+
+  <h4>Clock</h4>
+  <div class="toggle">24-hour time <div class="switch" id="sw24"></div></div>
+  <div class="toggle">Show seconds <div class="switch" id="swSec"></div></div>
+  <div class="toggle">Greeting <div class="switch" id="swGreet"></div></div>
+  <div class="toggle">Your name <input class="field" id="name" placeholder="optional" style="width:150px"></div>
+  <div class="row-btns"><button class="pill" id="resetClock">Re-center clock</button></div>
+
+  <h4>Spotify</h4>
+  <ol class="steps">
+    <li>Open the <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener">Spotify Developer Dashboard</a> → <b>Create app</b>.</li>
+    <li>Paste this exact address as the <b>Redirect URI</b>:
+      <div class="copy"><code id="redir"></code><button class="pill" id="copyRedir">Copy</button></div></li>
+    <li>Tick <b>Web API</b>, save, then copy the app's <b>Client ID</b> here:</li>
+  </ol>
+  <input class="field" id="clientId" placeholder="Client ID" style="margin-top:8px" spellcheck="false">
+  <div class="row-btns">
+    <button class="pill green" id="saveConnect">Save &amp; connect</button>
+    <button class="pill" id="disconnect">Disconnect</button>
+  </div>
+  <p class="muted" id="redirWarn" style="margin-top:8px;font-size:12px"></p>
+
+  <h4>Shortcuts</h4>
+  <div class="kbd"><b>Space</b>play / pause &nbsp; <b>←</b><b>→</b>prev / next<br><b>T</b>cycle scene &nbsp; <b>F</b>fullscreen &nbsp; <b>S</b>settings</div>
+</div>
+
+<!-- player -->
+<div id="player" class="glass">
+  <div class="art-bg" id="artBg"></div>
+  <div class="inner" id="pInner"></div>
+</div>
+
+<script>
+/* =========================================================
+   storage helpers
+   ========================================================= */
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('rl.' + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem('rl.' + k, JSON.stringify(v)); } catch {} },
+  del(k) { try { localStorage.removeItem('rl.' + k); } catch {} }
+};
+const prefs = Object.assign({ theme: 'auto', flies: true, parallax: true, h24: false, secs: false, greet: true, name: '' }, store.get('prefs', {}));
+const savePrefs = () => store.set('prefs', prefs);
+const $ = s => document.querySelector(s);
+
+/* =========================================================
+   colour + palette by time of day
+   ========================================================= */
+const hex = h => [1,3,5].map(i => parseInt(h.slice(i, i+2), 16));
+const toHex = a => '#' + a.map(v => Math.round(v).toString(16).padStart(2,'0')).join('');
+const mix = (a, b, t) => toHex(hex(a).map((v, i) => v + (hex(b)[i] - v) * t));
+const lerp = (a, b, t) => a + (b - a) * t;
+
+// sky [top, mid, bottom], layers far→near, glow, star/fly visibility
+const KEYS = [
+  { h: 0,     sky: ['#070a1c','#121a3a','#24305a'], L: ['#26305a','#1d2649','#161d3a','#10162c','#0a0e1e'], glow:'#9fb0ff', stars:1,  flies:1  , label:'Deep night'},
+  { h: 4.8,   sky: ['#0b1028','#1d2450','#3b3a6e'], L: ['#2c3462','#232a52','#1b2142','#141932','#0c1022'], glow:'#b4a8ff', stars:.9, flies:.6 , label:'Before dawn'},
+  { h: 6.2,   sky: ['#3a3f78','#b0688a','#ffb27a'], L: ['#9a6f99','#7c5583','#5e406a','#432e52','#2a1d38'], glow:'#ffc08a', stars:.15,flies:0  , label:'Dawn'},
+  { h: 7.6,   sky: ['#5d8fcf','#a9c6e3','#ffd9b0'], L: ['#9db2c8','#7f97ae','#5f7a8c','#3f5a62','#22383a'], glow:'#ffe3b0', stars:0,  flies:0  , label:'Morning'},
+  { h: 11,    sky: ['#3e86d0','#7fb7e6','#cfe8f5'], L: ['#9fbfd2','#7ea3b6','#5c8494','#3d6468','#22423f'], glow:'#fff6dc', stars:0,  flies:0  , label:'Midday'},
+  { h: 15.5,  sky: ['#4a86c8','#8fb9dc','#f1d9ae'], L: ['#a7b9c4','#8a9fae','#6a8290','#4a6164','#2a3f3c'], glow:'#ffe7b8', stars:0,  flies:0  , label:'Afternoon'},
+  { h: 17.6,  sky: ['#4b5a9a','#d08a7a','#ffc27a'], L: ['#c68a7c','#a96d66','#875452','#623c3e','#3a2428'], glow:'#ffc47a', stars:0,  flies:.15, label:'Golden hour'},
+  { h: 18.7,  sky: ['#2a1d4a','#b4455a','#ff8a3d'], L: ['#d0603a','#ad4a31','#863828','#5c271f','#311512'], glow:'#ffa24d', stars:.05,flies:.6 , label:'Sunset'},
+  { h: 19.8,  sky: ['#181437','#5d2c5e','#c4536a'], L: ['#6e3a62','#552e52','#3f2342','#2b1932','#190f20'], glow:'#ff8a7a', stars:.45,flies:1  , label:'Dusk'},
+  { h: 21.2,  sky: ['#0a0d24','#18204a','#2e3466'], L: ['#2a3260','#20284d','#181e3c','#11162d','#0a0e1f'], glow:'#a4b2ff', stars:1,  flies:1  , label:'Night'},
+  { h: 24,    sky: ['#070a1c','#121a3a','#24305a'], L: ['#26305a','#1d2649','#161d3a','#10162c','#0a0e1e'], glow:'#9fb0ff', stars:1,  flies:1  , label:'Deep night'},
+];
+const THEME_HOURS = { dawn: 6.4, day: 11.5, sunset: 18.75, night: 22.5 };
+
+function paletteAt(h) {
+  let i = 0; while (i < KEYS.length - 2 && KEYS[i + 1].h <= h) i++;
+  const a = KEYS[i], b = KEYS[i + 1];
+  const t = Math.min(1, Math.max(0, (h - a.h) / (b.h - a.h)));
+  const s = t * t * (3 - 2 * t); // smoothstep
+  return {
+    sky: a.sky.map((c, k) => mix(c, b.sky[k], s)),
+    L: a.L.map((c, k) => mix(c, b.L[k], s)),
+    glow: mix(a.glow, b.glow, s),
+    stars: lerp(a.stars, b.stars, s), flies: lerp(a.flies, b.flies, s),
+    label: s < .5 ? a.label : b.label
+  };
+}
+const nowHour = () => { const d = new Date(); return d.getHours() + d.getMinutes() / 60 + d.getSeconds() / 3600; };
+const sceneHour = () => prefs.theme === 'auto' ? nowHour() : THEME_HOURS[prefs.theme];
+
+/* =========================================================
+   mountains (procedural, seeded so they never change)
+   ========================================================= */
+function rng(seed) { return () => (seed = (seed * 16807) % 2147483647) / 2147483647; }
+const LAYERS = [
+  { base: 560, amp: 150, rough: 3, seed: 11, depth: 4,  trees: false },
+  { base: 610, amp: 120, rough: 4, seed: 29, depth: 8,  trees: false },
+  { base: 670, amp: 95,  rough: 5, seed: 47, depth: 14, trees: false },
+  { base: 735, amp: 75,  rough: 6, seed: 83, depth: 22, trees: true, treeH: 26 },
+  { base: 800, amp: 55,  rough: 7, seed: 97, depth: 34, trees: true, treeH: 46 },
+];
+function ridge(cfg) {
+  const r = rng(cfg.seed), W = 1800, X0 = -100, step = 10;
+  // octave 0 = broad shape, higher octaves = "ridged" noise for sharp peaks
+  const waves = Array.from({ length: cfg.rough }, (_, k) => ({
+    f: (0.0042 + r() * 0.0025) * Math.pow(1.9, k), p: r() * 6.28,
+    a: cfg.amp * Math.pow(0.52, k) * (k === 0 ? 1 : 1.25), ridged: k > 0
+  }));
+  const pts = [];
+  for (let x = X0; x <= X0 + W; x += step) {
+    let y = cfg.base;
+    for (const w of waves) {
+      const s = Math.sin(x * w.f + w.p);
+      y -= w.ridged ? (1 - Math.abs(s)) * w.a - w.a * 0.4 : s * w.a * 0.6;
+    }
+    pts.push([x, y]);
+  }
+  let d = `M${X0},1000 ` + pts.map(p => `L${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ') + ` L${X0 + W},1000 Z`;
+  if (cfg.trees) {
+    const tr = rng(cfg.seed * 7);
+    for (let i = 0; i < pts.length; i++) {
+      if (tr() < 0.55) continue;
+      const [x, y] = pts[i]; const h = cfg.treeH * (0.6 + tr() * 0.7), w = h * 0.32;
+      const by = y + 4;
+      d += ` M${x - w},${by} L${x},${by - h} L${x + w},${by} Z`;
+      d += ` M${x - w * .75},${by - h * .38} L${x},${by - h * 1.05} L${x + w * .75},${by - h * .38} Z`;
+    }
+  }
+  return d;
+}
+const layerG = $('#layers');
+const layerEls = LAYERS.map((cfg, i) => {
+  const g = document.createElementNS('http://www.w3.org/2000/svg', 'g'); g.setAttribute('class', 'layer');
+  const p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); p.setAttribute('d', ridge(cfg));
+  g.appendChild(p);
+  if (i < LAYERS.length - 1) { // haze between layers for depth
+    const h = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+    h.setAttribute('x', -100); h.setAttribute('y', cfg.base - 40); h.setAttribute('width', 1800); h.setAttribute('height', 1000 - cfg.base);
+    h.setAttribute('fill', 'url(#haze)'); h.setAttribute('opacity', .35);
+    g.appendChild(h);
+  }
+  layerG.appendChild(g); return { g, p, cfg };
+});
+
+/* =========================================================
+   apply scene
+   ========================================================= */
+let curPal = paletteAt(sceneHour());
+function applyScene() {
+  const h = sceneHour(); curPal = paletteAt(h); const P = curPal, R = document.documentElement.style;
+  R.setProperty('--sky-top', P.sky[0]); R.setProperty('--sky-mid', P.sky[1]); R.setProperty('--sky-bot', P.sky[2]);
+  R.setProperty('--glow', P.glow); R.setProperty('--accent', P.glow);
+  document.querySelector('meta[name=theme-color]').content = P.sky[0];
+  layerEls.forEach((l, i) => l.p.setAttribute('fill', P.L[i]));
+  $('#hazeTop').setAttribute('stop-color', P.sky[2]); $('#hazeBot').setAttribute('stop-color', P.sky[2]);
+
+  // sun: rises ~6.3, sets ~19.2 ; moon: 19.6 → 6.0
+  const sun = $('#sunG'), moon = $('#moonG');
+  const st = (h - 6.0) / (19.4 - 6.0);
+  if (st > -0.05 && st < 1.05) {
+    const x = 220 + st * 1160, y = 720 - Math.sin(Math.PI * Math.min(1, Math.max(0, st))) * 615;
+    sun.setAttribute('transform', `translate(${x} ${y})`); sun.style.opacity = 1;
+    $('#sunDisc').setAttribute('fill', mix('#ffb070', '#fff8e6', Math.sin(Math.PI * Math.max(0, Math.min(1, st)))));
+  } else sun.style.opacity = 0;
+  let mh = h < 12 ? h + 24 : h; const mt = (mh - 19.6) / (30.2 - 19.6);
+  if (mt > -0.05 && mt < 1.05) {
+    const x = 1380 - mt * 1160, y = 700 - Math.sin(Math.PI * Math.min(1, Math.max(0, mt))) * 585;
+    moon.setAttribute('transform', `translate(${x} ${y})`); moon.style.opacity = Math.min(1, P.stars * 1.2);
+  } else moon.style.opacity = 0;
+  $('#phase').textContent = P.label;
+}
+$('#sunG').style.transition = $('#moonG').style.transition = 'opacity 3s';
+
+/* parallax */
+let px = 0, py = 0;
+addEventListener('pointermove', e => {
+  if (!prefs.parallax) return;
+  px = (e.clientX / innerWidth - .5); py = (e.clientY / innerHeight - .5);
+  layerEls.forEach(l => l.g.setAttribute('transform', `translate(${(-px * l.cfg.depth).toFixed(1)} ${(-py * l.cfg.depth * .35).toFixed(1)})`));
+});
+
+/* =========================================================
+   stars + fireflies (canvas)
+   ========================================================= */
+const sc = $('#stars'), sx = sc.getContext('2d'), fc = $('#flies'), fx = fc.getContext('2d');
+let DPR = 1, stars = [], flies = [];
+function resize() {
+  DPR = Math.min(2, devicePixelRatio || 1);
+  for (const c of [sc, fc]) { c.width = innerWidth * DPR; c.height = innerHeight * DPR; }
+  const n = Math.round(innerWidth * innerHeight / 3500), r = rng(7);
+  stars = Array.from({ length: n }, () => ({ x: r(), y: Math.pow(r(), 1.6) * .7, s: r() * 1.3 + .3, p: r() * 6.28, sp: .5 + r() * 1.5 }));
+  const fr = rng(3); const fn = Math.round(Math.min(70, innerWidth / 22));
+  flies = Array.from({ length: fn }, () => ({ x: fr() * innerWidth, y: innerHeight * (.62 + fr() * .38), vx: 0, vy: 0, p: fr() * 6.28, sp: .4 + fr() * .9, r: 1.2 + fr() * 1.8 }));
+}
+resize(); addEventListener('resize', resize);
+let shoot = null;
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+function frame(t) {
+  const T = t / 1000, P = curPal;
+  // stars
+  sx.clearRect(0, 0, sc.width, sc.height);
+  if (P.stars > .01) {
+    for (const s of stars) {
+      const a = P.stars * (.55 + .45 * Math.sin(T * s.sp + s.p));
+      sx.globalAlpha = Math.max(0, a); sx.fillStyle = '#fff';
+      sx.beginPath(); sx.arc(s.x * sc.width, s.y * sc.height, s.s * DPR, 0, 6.28); sx.fill();
+    }
+    if (!shoot && P.stars > .7 && Math.random() < .002 && !reduceMotion) shoot = { x: Math.random() * .7 + .15, y: Math.random() * .25, life: 0 };
+    if (shoot) {
+      shoot.life += .018; const L = shoot.life, x = (shoot.x + L * .25) * sc.width, y = (shoot.y + L * .12) * sc.height;
+      const g = sx.createLinearGradient(x, y, x - 120 * DPR, y - 58 * DPR);
+      g.addColorStop(0, `rgba(255,255,255,${(1 - L) * .9})`); g.addColorStop(1, 'rgba(255,255,255,0)');
+      sx.globalAlpha = 1; sx.strokeStyle = g; sx.lineWidth = 1.6 * DPR;
+      sx.beginPath(); sx.moveTo(x, y); sx.lineTo(x - 120 * DPR, y - 58 * DPR); sx.stroke();
+      if (L >= 1) shoot = null;
+    }
+  }
+  // fireflies
+  fx.clearRect(0, 0, fc.width, fc.height);
+  const fv = prefs.flies ? P.flies : 0;
+  if (fv > .01) {
+    for (const f of flies) {
+      if (!reduceMotion) {
+        f.vx += (Math.random() - .5) * .08; f.vy += (Math.random() - .5) * .08;
+        f.vx *= .97; f.vy *= .97; f.x += f.vx * f.sp; f.y += f.vy * f.sp - .03;
+        if (f.x < -10) f.x = innerWidth + 10; if (f.x > innerWidth + 10) f.x = -10;
+        if (f.y < innerHeight * .5) f.vy += .03; if (f.y > innerHeight) f.vy -= .05;
+      }
+      const a = fv * Math.max(0, Math.sin(T * f.sp * 1.6 + f.p)) ** 2;
+      if (a < .02) continue;
+      const X = f.x * DPR, Y = f.y * DPR, R = f.r * DPR;
+      const g = fx.createRadialGradient(X, Y, 0, X, Y, R * 7);
+      g.addColorStop(0, `rgba(255,240,170,${a})`); g.addColorStop(.25, `rgba(255,214,110,${a * .45})`); g.addColorStop(1, 'rgba(255,200,90,0)');
+      fx.fillStyle = g; fx.beginPath(); fx.arc(X, Y, R * 7, 0, 6.28); fx.fill();
+    }
+  }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+/* =========================================================
+   clock
+   ========================================================= */
+const clockEl = $('#clock');
+function tick() {
+  const d = new Date(); let H = d.getHours();
+  const m = String(d.getMinutes()).padStart(2, '0'), s = String(d.getSeconds()).padStart(2, '0');
+  let ap = '';
+  if (!prefs.h24) { ap = H >= 12 ? 'PM' : 'AM'; H = H % 12 || 12; } else H = String(H).padStart(2, '0');
+  $('#hh').textContent = H; $('#mm').textContent = m;
+  $('#ss').textContent = prefs.secs ? s : ''; $('#ss').style.display = prefs.secs ? '' : 'none';
+  $('#ap').textContent = ap; $('#ap').style.display = ap ? '' : 'none';
+  $('#date').textContent = d.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
+  const h = d.getHours(); const part = h < 5 ? 'Good night' : h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : h < 21 ? 'Good evening' : 'Good night';
+  $('#greet').textContent = part + (prefs.name ? ', ' + prefs.name : '');
+  $('#greet').style.visibility = prefs.greet ? 'visible' : 'hidden';
+  document.title = `${H}:${m}${ap ? ' ' + ap : ''} · Ridgeline`;
+}
+setInterval(tick, 1000); tick();
+setInterval(applyScene, 30000); applyScene();
+
+// drag + remember position
+function placeClock() {
+  const pos = store.get('clockPos', null);
+  if (pos) { clockEl.style.left = pos.x * 100 + '%'; clockEl.style.top = pos.y * 100 + '%'; }
+  else { clockEl.style.left = '50%'; clockEl.style.top = '22%'; }
+}
+placeClock();
+let drag = null;
+clockEl.addEventListener('pointerdown', e => {
+  const r = clockEl.getBoundingClientRect();
+  drag = { dx: e.clientX - (r.left + r.width / 2), dy: e.clientY - r.top };
+  clockEl.setPointerCapture(e.pointerId); clockEl.classList.add('dragging');
+});
+clockEl.addEventListener('pointermove', e => {
+  if (!drag) return;
+  const x = Math.min(.95, Math.max(.05, (e.clientX - drag.dx) / innerWidth));
+  const y = Math.min(.85, Math.max(0, (e.clientY - drag.dy) / innerHeight));
+  clockEl.style.left = x * 100 + '%'; clockEl.style.top = y * 100 + '%'; drag.pos = { x, y };
+});
+clockEl.addEventListener('pointerup', () => { if (drag && drag.pos) store.set('clockPos', drag.pos); drag = null; clockEl.classList.remove('dragging'); });
+clockEl.addEventListener('dblclick', () => { prefs.h24 = !prefs.h24; savePrefs(); syncSettings(); tick(); });
+
+/* =========================================================
+   settings UI
+   ========================================================= */
+const REDIRECT = location.origin + location.pathname;
+$('#redir').textContent = REDIRECT;
+function syncSettings() {
+  document.querySelectorAll('#segTheme button').forEach(b => b.classList.toggle('on', b.dataset.v === prefs.theme));
+  $('#swFlies').classList.toggle('on', prefs.flies); $('#swPara').classList.toggle('on', prefs.parallax);
+  $('#sw24').classList.toggle('on', prefs.h24); $('#swSec').classList.toggle('on', prefs.secs); $('#swGreet').classList.toggle('on', prefs.greet);
+  $('#name').value = prefs.name; $('#clientId').value = store.get('clientId', '');
+  let warn = '';
+  if (location.protocol === 'file:') warn = '⚠️ Spotify login can’t work from a file you double-clicked. Run it on http://127.0.0.1 or GitHub Pages (see README).';
+  else if (location.hostname === 'localhost') warn = '⚠️ Spotify doesn’t accept “localhost” redirect URIs. Open this page at http://127.0.0.1' + (location.port ? ':' + location.port : '') + location.pathname + ' instead.';
+  $('#redirWarn').textContent = warn;
+}
+syncSettings();
+document.querySelectorAll('#segTheme button').forEach(b => b.onclick = () => { prefs.theme = b.dataset.v; savePrefs(); syncSettings(); applyScene(); });
+const sw = (id, key, after) => $(id).onclick = () => { prefs[key] = !prefs[key]; savePrefs(); syncSettings(); after && after(); };
+sw('#swFlies', 'flies'); sw('#sw24', 'h24', tick); sw('#swSec', 'secs', tick); sw('#swGreet', 'greet', tick);
+sw('#swPara', 'parallax', () => layerEls.forEach(l => l.g.removeAttribute('transform')));
+$('#name').oninput = e => { prefs.name = e.target.value.trim(); savePrefs(); tick(); };
+$('#resetClock').onclick = () => { store.del('clockPos'); placeClock(); };
+$('#copyRedir').onclick = () => { navigator.clipboard?.writeText(REDIRECT); $('#copyRedir').textContent = 'Copied'; setTimeout(() => $('#copyRedir').textContent = 'Copy', 1500); };
+$('#btnSettings').onclick = () => $('#settings').classList.toggle('open');
+$('#btnTheme').onclick = cycleTheme;
+$('#btnFull').onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.();
+function cycleTheme() { const o = ['auto','dawn','day','sunset','night']; prefs.theme = o[(o.indexOf(prefs.theme) + 1) % o.length]; savePrefs(); syncSettings(); applyScene(); }
+document.addEventListener('pointerdown', e => { const s = $('#settings'); if (s.classList.contains('open') && !s.contains(e.target) && !$('#btnSettings').contains(e.target)) s.classList.remove('open'); });
+
+/* =========================================================
+   Spotify (Authorization Code + PKCE, no server needed)
+   ========================================================= */
+const SCOPES = 'user-read-playback-state user-modify-playback-state user-read-currently-playing playlist-read-private playlist-read-collaborative';
+const sp = { tok: store.get('spTok', null), state: null, devices: [], playlists: null, listOpen: false, lastPoll: 0, msg: '' };
+const b64url = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const randStr = n => b64url(crypto.getRandomValues(new Uint8Array(n)));
+
+async function login() {
+  const id = store.get('clientId', '');
+  if (!id) { $('#settings').classList.add('open'); $('#clientId').focus(); return; }
+  if (!window.crypto?.subtle) { flash('This page needs https or http://127.0.0.1 for Spotify login.'); return; }
+  const verifier = randStr(64), state = randStr(16);
+  const challenge = b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
+  store.set('pkce', { verifier, state });
+  const q = new URLSearchParams({ response_type: 'code', client_id: id, scope: SCOPES, code_challenge_method: 'S256', code_challenge: challenge, redirect_uri: REDIRECT, state });
+  location.href = 'https://accounts.spotify.com/authorize?' + q;
+}
+async function tokenReq(body) {
+  const r = await fetch('https://accounts.spotify.com/api/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(body) });
+  const j = await r.json(); if (!r.ok) throw new Error(j.error_description || j.error || 'token error');
+  sp.tok = { access: j.access_token, refresh: j.refresh_token || sp.tok?.refresh, exp: Date.now() + (j.expires_in - 60) * 1000 };
+  store.set('spTok', sp.tok);
+}
+async function handleRedirect() {
+  const q = new URLSearchParams(location.search);
+  if (!q.has('code') && !q.has('error')) return;
+  const pk = store.get('pkce', {});
+  history.replaceState(null, '', location.pathname);
+  if (q.get('error')) { flash('Spotify login cancelled.'); return; }
+  if (q.get('state') !== pk.state) { flash('Login check failed — try connecting again.'); return; }
+  try { await tokenReq({ grant_type: 'authorization_code', code: q.get('code'), redirect_uri: REDIRECT, client_id: store.get('clientId', ''), code_verifier: pk.verifier }); }
+  catch (e) { flash('Login failed: ' + e.message); }
+  store.del('pkce');
+}
+async function refresh() { await tokenReq({ grant_type: 'refresh_token', refresh_token: sp.tok.refresh, client_id: store.get('clientId', '') }); }
+function logout() { sp.tok = null; sp.state = null; sp.playlists = null; store.del('spTok'); render(); }
+
+async function api(method, path, body, retry = true) {
+  if (!sp.tok) throw new Error('nologin');
+  if (Date.now() > sp.tok.exp) { try { await refresh(); } catch { logout(); throw new Error('nologin'); } }
+  const r = await fetch('https://api.spotify.com/v1' + path, { method, headers: { Authorization: 'Bearer ' + sp.tok.access, ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });
+  if (r.status === 401 && retry) { try { await refresh(); } catch { logout(); throw new Error('nologin'); } return api(method, path, body, false); }
+  if (r.status === 429) { const s = +(r.headers.get('Retry-After') || 5); sp.lastPoll = Date.now() + s * 1000; throw new Error('Slow down — Spotify rate limit.'); }
+  if (r.status === 204 || r.status === 202) return null;
+  const txt = await r.text(); const j = txt ? (() => { try { return JSON.parse(txt); } catch { return null; } })() : null;
+  if (!r.ok) {
+    const reason = j?.error?.reason || '';
+    if (reason === 'NO_ACTIVE_DEVICE' || r.status === 404) throw new Error('No active device — open Spotify or pick a device below.');
+    if (reason === 'PREMIUM_REQUIRED') throw new Error('Spotify says this needs Premium.');
+    if (r.status === 403) throw new Error(j?.error?.message || 'Not allowed — check your app is in the dashboard and you are listed as a user.');
+    throw new Error(j?.error?.message || 'Spotify error ' + r.status);
+  }
+  return j;
+}
+let msgTimer;
+function flash(m) { sp.msg = m; renderMsg(); clearTimeout(msgTimer); msgTimer = setTimeout(() => { sp.msg = ''; renderMsg(); }, 6000); }
+function renderMsg() { const t = $('#pToast'); if (t) t.textContent = sp.msg; }
+
+async function poll(force) {
+  if (!sp.tok) return;
+  if (!force && Date.now() < sp.lastPoll) return;
+  sp.lastPoll = Date.now() + 500;
+  try {
+    const s = await api('GET', '/me/player?additional_types=episode');
+    sp.state = s ? { ...s, _at: Date.now() } : null;
+    if (!s) { const d = await api('GET', '/me/player/devices'); sp.devices = d?.devices || []; }
+    render();
+  } catch (e) { if (e.message !== 'nologin') flash(e.message); else render(); }
+}
+async function act(fn, optimistic) {
+  if (optimistic) { optimistic(); render(); }
+  try { await fn(); } catch (e) { flash(e.message); }
+  setTimeout(() => poll(true), 450);
+}
+const C = {
+  toggle: () => { const p = sp.state?.is_playing; act(() => api('PUT', p ? '/me/player/pause' : '/me/player/play'), () => { if (sp.state) { sp.state.progress_ms = progressNow(); sp.state._at = Date.now(); sp.state.is_playing = !p; } }); },
+  next: () => act(() => api('POST', '/me/player/next')),
+  prev: () => act(() => api('POST', '/me/player/previous')),
+  shuffle: () => { const v = !sp.state?.shuffle_state; act(() => api('PUT', '/me/player/shuffle?state=' + v), () => sp.state && (sp.state.shuffle_state = v)); },
+  repeat: () => { const o = ['off', 'context', 'track'], v = o[(o.indexOf(sp.state?.repeat_state || 'off') + 1) % 3]; act(() => api('PUT', '/me/player/repeat?state=' + v), () => sp.state && (sp.state.repeat_state = v)); },
+  seek: f => { const d = sp.state?.item?.duration_ms; if (!d) return; const ms = Math.round(d * f); act(() => api('PUT', '/me/player/seek?position_ms=' + ms), () => { sp.state.progress_ms = ms; sp.state._at = Date.now(); }); },
+  transfer: id => act(() => api('PUT', '/me/player', { device_ids: [id], play: true })),
+  playCtx: uri => act(() => api('PUT', '/me/player/play', { context_uri: uri })),
+};
+let volT;
+function setVol(v) { clearTimeout(volT); volT = setTimeout(() => act(() => api('PUT', '/me/player/volume?volume_percent=' + v), () => sp.state?.device && (sp.state.device.volume_percent = +v)), 180); }
+async function togglePlaylists() {
+  sp.listOpen = !sp.listOpen; render();
+  if (sp.listOpen && !sp.playlists) {
+    try { const j = await api('GET', '/me/playlists?limit=40'); sp.playlists = (j?.items || []).filter(Boolean); render(); }
+    catch (e) { flash(e.message); }
+  }
+}
+function progressNow() { const s = sp.state; if (!s || !s.item) return 0; const p = s.progress_ms + (s.is_playing ? Date.now() - s._at : 0); return Math.min(p, s.item.duration_ms); }
+const fmt = ms => { const s = Math.floor(ms / 1000); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+const I = {
+  logo: '<svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm4.6 14.4a.6.6 0 0 1-.9.2c-2.4-1.4-5.4-1.8-8.9-1a.6.6 0 1 1-.3-1.2c3.9-.9 7.2-.5 9.9 1.1.3.2.4.6.2.9Zm1.2-2.7a.8.8 0 0 1-1 .3c-2.7-1.7-6.9-2.2-10.2-1.2a.8.8 0 1 1-.4-1.5c3.7-1.1 8.4-.6 11.4 1.3.4.2.5.7.2 1.1Zm.1-2.8C14.6 9 9.2 8.8 6.1 9.7a.9.9 0 1 1-.5-1.8c3.6-1.1 9.5-.9 13.2 1.3a.9.9 0 0 1-.9 1.6Z"/></svg>',
+  play: '<svg viewBox="0 0 24 24"><path d="M8 5.5v13a1 1 0 0 0 1.5.9l10.5-6.5a1 1 0 0 0 0-1.8L9.5 4.6A1 1 0 0 0 8 5.5Z"/></svg>',
+  pause: '<svg viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" rx="1.2"/><rect x="14" y="5" width="4" height="14" rx="1.2"/></svg>',
+  next: '<svg viewBox="0 0 24 24"><path d="M5 6.2v11.6a1 1 0 0 0 1.5.8l8.5-5.8a1 1 0 0 0 0-1.6L6.5 5.4A1 1 0 0 0 5 6.2ZM17 5h2v14h-2z"/></svg>',
+  prev: '<svg viewBox="0 0 24 24"><path d="M19 6.2v11.6a1 1 0 0 1-1.5.8L9 12.8a1 1 0 0 1 0-1.6l8.5-5.8A1 1 0 0 1 19 6.2ZM5 5h2v14H5z"/></svg>',
+  shuf: '<svg viewBox="0 0 24 24"><path d="M17 3l4 4-4 4V8h-2.2l-8 9H3v-2h2.9l8-9H17V3Zm0 10l4 4-4 4v-3h-3.1l-2.4-2.7 1.3-1.5 2 2.2H17v-3ZM3 7h3.8l2.4 2.7-1.3 1.5L5.9 9H3V7Z"/></svg>',
+  rep: '<svg viewBox="0 0 24 24"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7Zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4Z"/></svg>',
+  list: '<svg viewBox="0 0 24 24"><path d="M3 6h13v2H3zm0 5h13v2H3zm0 5h9v2H3zm15-2.8V6h4v2h-2v7.5a2.5 2.5 0 1 1-2-2.3Z"/></svg>',
+  vol: '<svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9H4Zm12.5 3A4.5 4.5 0 0 0 14 8v8a4.5 4.5 0 0 0 2.5-4Zm-2.5-9v2a7 7 0 0 1 0 14v2a9 9 0 0 0 0-18Z"/></svg>',
+  note: '<svg viewBox="0 0 24 24" width="26" height="26" fill="rgba(255,255,255,.5)"><path d="M9 18V6l11-2v12" stroke="rgba(255,255,255,.5)" stroke-width="2" fill="none"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/></svg>',
+};
+function render() {
+  const el = $('#pInner'), bg = $('#artBg');
+  const head = `<div class="head">${I.logo} Spotify</div>`;
+  if (!sp.tok) {
+    bg.style.backgroundImage = '';
+    const has = !!store.get('clientId', '');
+    el.innerHTML = head + `<p class="muted">${has ? 'Connect your Spotify to show what’s playing and control it from here.' : 'Add your Spotify app’s Client ID in Settings, then connect. It takes about 5 minutes.'}</p>
+      <div class="row-btns"><button class="pill green" id="pConnect">${has ? 'Connect Spotify' : 'Set up Spotify'}</button></div><div class="toast" id="pToast"></div>`;
+    $('#pConnect').onclick = login; renderMsg(); return;
+  }
+  const s = sp.state;
+  if (!s || !s.item) {
+    bg.style.backgroundImage = '';
+    const devs = (sp.devices || []).map(d => `<button data-dev="${esc(d.id)}"><div class="sq" style="display:grid;place-items:center">${I.vol}</div><span>${esc(d.name)} <span class="muted" style="font-size:11px">· ${esc(d.type)}</span></span></button>`).join('');
+    el.innerHTML = head + `<div class="np"><div class="ph">${I.note}</div><div class="meta"><div class="title">Nothing playing</div><div class="artist">${devs ? 'Pick a device to start' : 'Open the Spotify app to get started'}</div></div></div>
+      ${devs ? `<div class="list open">${devs}</div>` : `<div class="row-btns"><a class="pill" href="spotify:" style="text-decoration:none">Open Spotify app</a><button class="pill" id="pLists">${I.list.replace('<svg', '<svg width="14" height="14" fill="currentColor" style="vertical-align:-2px"')} Playlists</button></div>`}
+      <div class="list ${sp.listOpen ? 'open' : ''}" id="plist"></div><div class="toast" id="pToast"></div>`;
+    el.querySelectorAll('[data-dev]').forEach(b => b.onclick = () => C.transfer(b.dataset.dev));
+    const pl = $('#pLists'); if (pl) pl.onclick = togglePlaylists;
+    fillPlaylists(); renderMsg(); return;
+  }
+  const it = s.item, img = (it.album?.images || it.images || [])[0]?.url || '';
+  const who = it.artists ? it.artists.map(a => a.name).join(', ') : (it.show?.name || '');
+  bg.style.backgroundImage = img ? `url("${img}")` : '';
+  const vol = s.device?.volume_percent ?? 50;
+  el.innerHTML = head + `
+    <div class="np">${img ? `<img src="${esc(img)}" alt="">` : `<div class="ph">${I.note}</div>`}
+      <div class="meta"><div class="title" title="${esc(it.name)}">${esc(it.name)}</div><div class="artist">${esc(who)}</div>
+      <div class="device"><span class="dot"></span>${esc(s.device?.name || '')}</div></div></div>
+    <div class="bar"><span id="pCur">${fmt(progressNow())}</span><div class="track" id="pTrack"><div class="fill" id="pFill"></div></div><span>${fmt(it.duration_ms)}</span></div>
+    <div class="controls">
+      <button id="cShuf" class="${s.shuffle_state ? 'on' : ''}" title="Shuffle">${I.shuf}</button>
+      <button id="cPrev" title="Previous (←)">${I.prev}</button>
+      <button id="cPlay" class="play" title="Play/Pause (Space)">${s.is_playing ? I.pause : I.play}</button>
+      <button id="cNext" title="Next (→)">${I.next}</button>
+      <button id="cRep" class="${s.repeat_state !== 'off' ? 'on' : ''}" title="Repeat: ${s.repeat_state}">${I.rep}${s.repeat_state === 'track' ? '<sup style="font-size:9px;margin-left:-4px">1</sup>' : ''}</button>
+    </div>
+    <div class="vol">${I.vol}<input type="range" min="0" max="100" value="${vol}" id="cVol" style="--v:${vol}%" ${s.device?.supports_volume === false ? 'disabled title="This device doesn’t allow volume control"' : ''}>
+      <button id="pLists" title="Playlists" style="opacity:.8;display:grid;place-items:center">${I.list.replace('<svg', '<svg width="18" height="18" fill="currentColor"')}</button></div>
+    <div class="list ${sp.listOpen ? 'open' : ''}" id="plist"></div>
+    <div class="toast" id="pToast"></div>`;
+  $('#cPlay').onclick = C.toggle; $('#cNext').onclick = C.next; $('#cPrev').onclick = C.prev;
+  $('#cShuf').onclick = C.shuffle; $('#cRep').onclick = C.repeat; $('#pLists').onclick = togglePlaylists;
+  $('#pTrack').onclick = e => { const r = e.currentTarget.getBoundingClientRect(); C.seek((e.clientX - r.left) / r.width); };
+  const v = $('#cVol'); v.oninput = () => { v.style.setProperty('--v', v.value + '%'); setVol(v.value); };
+  fillPlaylists(); renderMsg(); updateBar();
+}
+function fillPlaylists() {
+  const L = $('#plist'); if (!L || !sp.listOpen) return;
+  if (!sp.playlists) { L.innerHTML = '<p class="muted" style="padding:6px">Loading playlists…</p>'; return; }
+  if (!sp.playlists.length) { L.innerHTML = '<p class="muted" style="padding:6px">No playlists found.</p>'; return; }
+  L.innerHTML = sp.playlists.map(p => `<button data-uri="${esc(p.uri)}">${p.images?.[0]?.url ? `<img src="${esc(p.images[p.images.length - 1].url)}" alt="">` : '<div class="sq"></div>'}<span>${esc(p.name)}</span></button>`).join('');
+  L.querySelectorAll('[data-uri]').forEach(b => b.onclick = () => C.playCtx(b.dataset.uri));
+}
+function updateBar() {
+  const s = sp.state, f = $('#pFill'), c = $('#pCur');
+  if (s?.item && f) { const p = progressNow(); f.style.width = (p / s.item.duration_ms * 100) + '%'; c.textContent = fmt(p); if (s.is_playing && p >= s.item.duration_ms - 300) poll(true); }
+}
+setInterval(updateBar, 500);
+// poll faster when visible
+(function loop() { poll(); setTimeout(loop, document.hidden ? 15000 : 3000); })();
+document.addEventListener('visibilitychange', () => !document.hidden && poll(true));
+
+$('#saveConnect').onclick = () => { const v = $('#clientId').value.trim(); store.set('clientId', v); sp.playlists = null; if (v) login(); else render(); };
+$('#disconnect').onclick = () => { logout(); flash('Disconnected from Spotify.'); };
+
+/* keyboard */
+addEventListener('keydown', e => {
+  if (e.target.closest('input, textarea, select') || e.metaKey || e.ctrlKey || e.altKey) return;
+  const k = e.key.toLowerCase();
+  if (k === ' ' && sp.state) { e.preventDefault(); C.toggle(); }
+  else if (k === 'arrowright' && sp.state) C.next();
+  else if (k === 'arrowleft' && sp.state) C.prev();
+  else if (k === 't') cycleTheme();
+  else if (k === 'f') $('#btnFull').click();
+  else if (k === 's') $('#settings').classList.toggle('open');
+  else if (k === 'escape') $('#settings').classList.remove('open');
+});
+
+handleRedirect().then(() => { render(); poll(true); });
+</script>
+</body>
+</html>
