@@ -1,6 +1,16 @@
 # Ridgeline
 
-An animated mountain homepage. The sky, sun, moon, stars and fireflies follow the real time of day. It has a draggable clock and a Spotify remote widget. It's one file (`index.html`) with no build step.
+An animated mountain homepage. The sky, sun, moon, stars and fireflies follow the real time of day, and the clock and panels take their colours from the scene. It's one file (`index.html`) with no build step.
+
+## What's on the page
+
+- **Clock:** a big clock with the date and a greeting. Drag it anywhere, use **Move** to switch between three spots, or double-click it to re-centre. The 12/24 switch is in the bottom-right corner.
+- **Focus timer:** Pomodoro sessions (25/5, 45/10, 50/10 or 90/15) with a long break after every four. It works from timestamps, so it stays right in background tabs and across reloads. It can chime and auto-start the next phase, and the tab title shows the countdown while it runs.
+- **Stopwatch:** with laps. It keeps running if you close the tab.
+- **Today:** a short task list that stays until you clear it.
+- **Music:** a Spotify remote. The now-playing pill at the top left shows the current song and opens the full controls.
+
+The dock at the bottom opens each tool. A running timer or stopwatch shows above the dock so you can see it with the panel closed.
 
 ## Run it locally
 
@@ -30,7 +40,7 @@ Then open **http://127.0.0.1:8080/** and use that address, not `localhost`. Spot
 3. Under the APIs, tick **Web API**, then save.
 4. Copy the app's **Client ID**, paste it into Settings on the page, and click **Save & connect**.
 
-Music plays from your Spotify app or any Spotify device. The widget shows what's playing and controls it, so opening new tabs never cuts the music. If nothing is playing, the widget lists your devices and playlists to start from.
+Music plays from your Spotify app or any Spotify device. The page shows what's playing and controls it, so opening new tabs never cuts the music. If nothing is playing, the music panel lists your devices and playlists to start from.
 
 The Client ID is not a secret, and there's no client secret anywhere. Login uses Spotify's PKCE flow, and tokens stay in your browser's localStorage.
 
@@ -51,7 +61,7 @@ Chrome can't open new tabs on a custom page by itself. To get that, install a ne
 
 ## Saving your settings
 
-Your name, scene, clock options, Client ID and Spotify login are saved in your browser, so you only set them once. They're saved separately for each address, so always open the page at the same one. `http://127.0.0.1:8080/`, `http://localhost:8080/` and your GitHub Pages URL each have their own saved settings.
+Your name, scene, clock options, timers, tasks, Client ID and Spotify login are saved in your browser, so you only set them once. They're saved separately for each address, so always open the page at the same one. `http://127.0.0.1:8080/`, `http://localhost:8080/` and your GitHub Pages URL each have their own saved settings.
 
 The browser may still clear them. That happens in private windows, when you clear browsing data, and in Safari if you go 7 days without opening the page. To keep your Client ID and name no matter what, put them in the `CONFIG` block at the top of the `<script>` in `index.html`:
 
@@ -68,11 +78,16 @@ The Client ID isn't a secret, so this is fine in a public repo. If the saved Spo
 
 | Key | Action |
 |---|---|
-| Space | Play / pause |
+| Space | Play / pause music |
 | ← / → | Previous / next track |
+| P | Start / pause the focus timer |
 | T | Cycle scene (Auto, Dawn, Day, Sunset, Night) |
+| M | Move the clock (Centre, High, Low) |
 | F | Fullscreen |
 | S | Settings |
-| Double-click clock | Toggle 12/24-hour time |
+| Esc | Close the open panel |
+| Double-click clock | Re-centre the clock |
 
 Drag the clock anywhere and it remembers the spot.
+
+The layout takes ideas from [Firewatch Dashboard](https://github.com/Cosmosynth/Firewatch-Clock-Trials) (MIT): the labelled top pills, the bottom dock, panels that slide up, and the focus tools. None of its code or artwork is used here.
