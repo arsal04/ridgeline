@@ -563,7 +563,20 @@ async function handleRedirect() {
   catch (e) { flash('Login failed: ' + e.message); }
   store.del('pkce');
 }
-async function refresh() { await tokenReq({ grant_type: 'refresh_token', refresh_token: sp.tok.refresh, client_id: store.get('clientId', '') }); }
+// One refresh at a time, shared by every caller. Spotify may rotate the refresh
+// token, so parallel refreshes (or another tab refreshing first) would otherwise
+// leave this tab holding a dead token and log the user out.
+let refreshing = null;
+function refresh() {
+  if (!refreshing) refreshing = (async () => {
+    const saved = store.get('spTok', null);
+    if (saved && saved.access !== sp.tok?.access && Date.now() < saved.exp) { sp.tok = saved; return; } // another tab already refreshed
+    await tokenReq({ grant_type: 'refresh_token', refresh_token: (saved || sp.tok).refresh, client_id: store.get('clientId', '') });
+  })().finally(() => { refreshing = null; });
+  return refreshing;
+}
+// keep tokens in sync with other open tabs
+addEventListener('storage', e => { if (e.key === 'rl.spTok') { sp.tok = store.get('spTok', null); if (!sp.tok) sp.state = null; render(); } });
 function logout() { sp.tok = null; sp.state = null; sp.playlists = null; store.del('spTok'); render(); }
 
 async function api(method, path, body, retry = true) {
@@ -614,7 +627,13 @@ const C = {
   playCtx: uri => act(() => api('PUT', '/me/player/play', { context_uri: uri })),
 };
 let volT;
-function setVol(v) { clearTimeout(volT); volT = setTimeout(() => act(() => api('PUT', '/me/player/volume?volume_percent=' + v), () => sp.state?.device && (sp.state.device.volume_percent = +v)), 180); }
+let volDrag = false; // true while the volume slider is held, so render() doesn't swap it out mid-drag
+function setVol(v) {
+  if (sp.state?.device) sp.state.device.volume_percent = +v; // the slider already shows it; no re-render needed
+  clearTimeout(volT); volT = setTimeout(() => act(() => api('PUT', '/me/player/volume?volume_percent=' + v)), 180);
+}
+const endVolDrag = () => { if (volDrag) { volDrag = false; render(); } };
+addEventListener('pointerup', endVolDrag); addEventListener('pointercancel', endVolDrag);
 async function togglePlaylists() {
   sp.listOpen = !sp.listOpen; render();
   if (sp.listOpen && !sp.playlists) {
@@ -639,6 +658,15 @@ const I = {
   note: '<svg viewBox="0 0 24 24" width="26" height="26" fill="rgba(255,255,255,.5)"><path d="M9 18V6l11-2v12" stroke="rgba(255,255,255,.5)" stroke-width="2" fill="none"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/></svg>',
 };
 function render() {
+  if (volDrag) { updateBar(); return; }
+  // rebuilding the widget would drop keyboard focus and reset the playlist scroll, so carry both over
+  const focusId = document.activeElement?.closest?.('#pInner') && document.activeElement.id;
+  const listTop = $('#plist')?.scrollTop || 0;
+  renderInner();
+  if (focusId) document.getElementById(focusId)?.focus();
+  const L = $('#plist'); if (L) L.scrollTop = listTop;
+}
+function renderInner() {
   const el = $('#pInner'), bg = $('#artBg');
   const head = `<div class="head">${I.logo} Spotify</div>`;
   if (!sp.tok) {
@@ -683,6 +711,7 @@ function render() {
   $('#cShuf').onclick = C.shuffle; $('#cRep').onclick = C.repeat; $('#pLists').onclick = togglePlaylists;
   $('#pTrack').onclick = e => { const r = e.currentTarget.getBoundingClientRect(); C.seek((e.clientX - r.left) / r.width); };
   const v = $('#cVol'); v.oninput = () => { v.style.setProperty('--v', v.value + '%'); setVol(v.value); };
+  v.onpointerdown = () => { volDrag = true; };
   fillPlaylists(); renderMsg(); updateBar();
 }
 function fillPlaylists() {
