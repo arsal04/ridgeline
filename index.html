@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" class="no-anim">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -43,8 +43,9 @@
     background: radial-gradient(ellipse at 50% 40%, transparent 55%, rgba(0,0,0,.35) 100%); }
 
   /* ---------- clock ---------- */
+  /* --s is a UI scale set from JS: 1 up to 1080p, larger on big 1× screens */
   #clock {
-    position: fixed; left: 50%; top: 22%; transform: translate(-50%, 0);
+    position: fixed; left: 50%; top: 22%; transform: translate(-50%, 0) scale(var(--s, 1)); transform-origin: 50% 0;
     text-align: center; cursor: grab; touch-action: none; padding: 12px 24px;
     text-shadow: 0 2px 24px rgba(0,0,0,.25);
   }
@@ -73,7 +74,8 @@
   }
 
   /* ---------- spotify ---------- */
-  #player { position: fixed; left: 28px; bottom: 28px; width: 360px; overflow: hidden; }
+  #player { position: fixed; left: calc(28px * var(--s, 1)); bottom: calc(28px * var(--s, 1)); width: 360px; overflow: hidden;
+    transform: scale(var(--s, 1)); transform-origin: 0 100%; }
   #player .art-bg { position: absolute; inset: -40px; background-size: cover; background-position: center;
     filter: blur(40px) saturate(1.4); opacity: .45; transition: background-image .6s; z-index: 0; }
   #player .inner { position: relative; z-index: 1; padding: 16px; }
@@ -122,14 +124,16 @@
   .toast { margin-top: 10px; font-size: 12px; color: #ffd2a8; min-height: 0; }
 
   /* ---------- top-right tools ---------- */
-  #tools { position: fixed; top: 22px; right: 22px; display: flex; gap: 8px; }
+  #tools { position: fixed; top: calc(22px * var(--s, 1)); right: calc(22px * var(--s, 1)); display: flex; gap: 8px;
+    transform: scale(var(--s, 1)); transform-origin: 100% 0; }
   #tools button { width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; }
   #tools svg { width: 18px; height: 18px; fill: var(--ink); opacity: .85; }
 
   /* ---------- settings ---------- */
-  #settings { position: fixed; top: 76px; right: 22px; width: 340px; padding: 20px; display: none; max-height: calc(100vh - 100px); overflow: auto; }
+  #settings { position: fixed; top: calc(76px * var(--s, 1)); right: calc(22px * var(--s, 1)); width: 340px; padding: 20px; display: none;
+    max-height: calc((100vh - 100px * var(--s, 1)) / var(--s, 1)); overflow: auto; transform: scale(var(--s, 1)); transform-origin: 100% 0; }
   #settings.open { display: block; animation: pop .25s ease; }
-  @keyframes pop { from { opacity: 0; transform: translateY(-6px); } }
+  @keyframes pop { from { opacity: 0; translate: 0 -6px; } }
   #settings h3 { font-family: Fraunces, serif; font-weight: 500; font-size: 20px; margin-bottom: 14px; }
   #settings h4 { font-size: 11px; letter-spacing: .16em; text-transform: uppercase; color: var(--ink-dim); margin: 18px 0 8px; }
   .seg { display: flex; background: rgba(0,0,0,.2); border-radius: 12px; padding: 3px; gap: 2px; }
@@ -151,6 +155,8 @@
     #player { left: 12px; right: 12px; bottom: 12px; width: auto; }
     #settings { left: 12px; right: 12px; width: auto; }
   }
+  /* first paint: show the current colours immediately instead of fading in from black */
+  .no-anim #sky, .no-anim #scene path, .no-anim #scene stop, .no-anim #sunG, .no-anim #moonG { transition: none !important; }
   @media (prefers-reduced-motion: reduce) {
     #clock .colon { animation: none; }
     #scene .layer { transition: none; }
@@ -317,8 +323,14 @@ const LAYERS = [
   { base: 735, amp: 75,  rough: 6, seed: 83, depth: 22, trees: true, treeH: 26 },
   { base: 800, amp: 55,  rough: 7, seed: 97, depth: 34, trees: true, treeH: 46 },
 ];
-function ridge(cfg) {
-  const r = rng(cfg.seed), W = 1800, X0 = -100, step = 10;
+// The scene is authored on a 1600×900 canvas. On screens wider than 16:9 the
+// viewBox grows sideways (centred on that canvas) instead of cropping the sky,
+// and the ridges are generated out to the new edges.
+const BASE_W = 1600, VB_H = 900;
+let vbX = 0, vbW = BASE_W;
+function ridge(cfg, X0, W) {
+  const r = rng(cfg.seed), step = 10;
+  X0 = Math.floor(X0 / step) * step; // keep sample points on the same grid at every width
   // octave 0 = broad shape, higher octaves = "ridged" noise for sharp peaks
   const waves = Array.from({ length: cfg.rough }, (_, k) => ({
     f: (0.0042 + r() * 0.0025) * Math.pow(1.9, k), p: r() * 6.28,
@@ -335,10 +347,12 @@ function ridge(cfg) {
   }
   let d = `M${X0},1000 ` + pts.map(p => `L${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ') + ` L${X0 + W},1000 Z`;
   if (cfg.trees) {
-    const tr = rng(cfg.seed * 7);
+    // per-position randomness, so widening the scene doesn't reshuffle existing trees
+    const tr = n => { const v = Math.sin(n * 127.1 + cfg.seed * 311.7) * 43758.5453; return v - Math.floor(v); };
     for (let i = 0; i < pts.length; i++) {
-      if (tr() < 0.55) continue;
-      const [x, y] = pts[i]; const h = cfg.treeH * (0.6 + tr() * 0.7), w = h * 0.32;
+      const [x, y] = pts[i], k = x / step;
+      if (tr(k * 2) < 0.55) continue;
+      const h = cfg.treeH * (0.6 + tr(k * 2 + 1) * 0.7), w = h * 0.32;
       const by = y + 4;
       d += ` M${x - w},${by} L${x},${by - h} L${x + w},${by} Z`;
       d += ` M${x - w * .75},${by - h * .38} L${x},${by - h * 1.05} L${x + w * .75},${by - h * .38} Z`;
@@ -349,16 +363,28 @@ function ridge(cfg) {
 const layerG = $('#layers');
 const layerEls = LAYERS.map((cfg, i) => {
   const g = document.createElementNS('http://www.w3.org/2000/svg', 'g'); g.setAttribute('class', 'layer');
-  const p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); p.setAttribute('d', ridge(cfg));
+  const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
   g.appendChild(p);
+  let h = null;
   if (i < LAYERS.length - 1) { // haze between layers for depth
-    const h = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
-    h.setAttribute('x', -100); h.setAttribute('y', cfg.base - 40); h.setAttribute('width', 1800); h.setAttribute('height', 1000 - cfg.base);
+    h = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+    h.setAttribute('y', cfg.base - 40); h.setAttribute('height', 1000 - cfg.base);
     h.setAttribute('fill', 'url(#haze)'); h.setAttribute('opacity', .35);
     g.appendChild(h);
   }
-  layerG.appendChild(g); return { g, p, cfg };
+  layerG.appendChild(g); return { g, p, h, cfg };
 });
+function layoutScene() {
+  const w = Math.max(BASE_W, Math.ceil(VB_H * innerWidth / innerHeight / 20) * 20);
+  if (w === vbW && layerEls[0].p.hasAttribute('d')) return;
+  vbW = w; vbX = (BASE_W - w) / 2;
+  $('#scene').setAttribute('viewBox', `${vbX} 0 ${vbW} ${VB_H}`);
+  const X0 = vbX - 100, W = vbW + 200; // 100 units spare each side for parallax
+  layerEls.forEach(l => {
+    l.p.setAttribute('d', ridge(l.cfg, X0, W));
+    if (l.h) { l.h.setAttribute('x', X0); l.h.setAttribute('width', W); }
+  });
+}
 
 /* =========================================================
    apply scene
@@ -374,15 +400,16 @@ function applyScene() {
 
   // sun: rises ~6.3, sets ~19.2 ; moon: 19.6 → 6.0
   const sun = $('#sunG'), moon = $('#moonG');
+  const span = 1160 * vbW / BASE_W; // arcs stretch with the scene on wide screens
   const st = (h - 6.0) / (19.4 - 6.0);
   if (st > -0.05 && st < 1.05) {
-    const x = 220 + st * 1160, y = 720 - Math.sin(Math.PI * Math.min(1, Math.max(0, st))) * 615;
+    const x = BASE_W / 2 + (st - .5) * span, y = 720 - Math.sin(Math.PI * Math.min(1, Math.max(0, st))) * 615;
     sun.setAttribute('transform', `translate(${x} ${y})`); sun.style.opacity = 1;
     $('#sunDisc').setAttribute('fill', mix('#ffb070', '#fff8e6', Math.sin(Math.PI * Math.max(0, Math.min(1, st)))));
   } else sun.style.opacity = 0;
   let mh = h < 12 ? h + 24 : h; const mt = (mh - 19.6) / (30.2 - 19.6);
   if (mt > -0.05 && mt < 1.05) {
-    const x = 1380 - mt * 1160, y = 700 - Math.sin(Math.PI * Math.min(1, Math.max(0, mt))) * 585;
+    const x = BASE_W / 2 - (mt - .5) * span, y = 700 - Math.sin(Math.PI * Math.min(1, Math.max(0, mt))) * 585;
     moon.setAttribute('transform', `translate(${x} ${y})`); moon.style.opacity = Math.min(1, P.stars * 1.2);
   } else moon.style.opacity = 0;
   $('#phase').textContent = P.label;
@@ -403,6 +430,10 @@ addEventListener('pointermove', e => {
 const sc = $('#stars'), sx = sc.getContext('2d'), fc = $('#flies'), fx = fc.getContext('2d');
 let DPR = 1, stars = [], flies = [];
 function resize() {
+  layoutScene();
+  // UI scale for big screens at 1× (e.g. 4K at 100%): grows from 1 at 1920×1080, eased, capped at 2
+  const raw = Math.min(innerWidth / 1920, innerHeight / 1080);
+  document.documentElement.style.setProperty('--s', Math.min(2, Math.max(1, 1 + (raw - 1) * .75)).toFixed(3));
   DPR = Math.min(2, devicePixelRatio || 1);
   for (const c of [sc, fc]) { c.width = innerWidth * DPR; c.height = innerHeight * DPR; }
   const n = Math.round(innerWidth * innerHeight / 3500), r = rng(7);
@@ -410,7 +441,7 @@ function resize() {
   const fr = rng(3); const fn = Math.round(Math.min(70, innerWidth / 22));
   flies = Array.from({ length: fn }, () => ({ x: fr() * innerWidth, y: innerHeight * (.62 + fr() * .38), vx: 0, vy: 0, p: fr() * 6.28, sp: .4 + fr() * .9, r: 1.2 + fr() * 1.8 }));
 }
-resize(); addEventListener('resize', resize);
+resize(); addEventListener('resize', () => { resize(); applyScene(); });
 let shoot = null;
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 function frame(t) {
@@ -476,6 +507,8 @@ function tick() {
 }
 setInterval(tick, 1000); tick();
 setInterval(applyScene, 30000); applyScene();
+// colours are set; turn transitions back on once they've been painted
+requestAnimationFrame(() => requestAnimationFrame(() => document.documentElement.classList.remove('no-anim')));
 
 // drag + remember position
 function placeClock() {
